@@ -2,6 +2,10 @@
 
 Excel destekli, çoklu setli ve YDS cümle tamamlama modlu tek dosyalı Passaparola uygulaması.
 
+## Topics
+
+passaparola, yds, excel, xlsx, html5, github-pages
+
 ## Özellikler
 - Çember ortasında geri sayım ve süre bitince kalan harften devam etme (`+240s`)
 - `Tanım + YDS Sorusu`, `Sadece YDS Sorusu` ve `Sadece Tanım` modları
