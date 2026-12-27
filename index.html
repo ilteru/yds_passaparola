@@ -1,0 +1,823 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>YDS Passaparola (Çoklu Set & YDS Soru Modu)</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  :root {
+    --bg: #0f172a;
+    --panel: #1e293b;
+    --text: #f8fafc;
+    --blue: #3b82f6;
+    --yellow: #eab308;
+    --green: #22c55e;
+    --red: #ef4444;
+    --purple: #8b5cf6;
+  }
+  * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    display: flex; flex-direction: column; align-items: center;
+    min-height: 100vh; padding: 20px;
+  }
+  .top-bar {
+    width: 100%; max-width: 1020px; display: flex; flex-wrap: wrap;
+    justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 15px;
+  }
+  .stats { display: flex; gap: 10px; font-size: 1.05rem; font-weight: bold; flex-wrap: wrap; }
+  .stat-box { background: var(--panel); padding: 8px 14px; border-radius: 8px; }
+  .green-text { color: var(--green); }
+  .red-text { color: var(--red); }
+  .yellow-text { color: var(--yellow); }
+
+  .toolbar-right {
+    display: flex; gap: 10px; flex-wrap: wrap; align-items: center;
+  }
+  select {
+    background: var(--panel); color: var(--text); border: 1px solid #334155;
+    padding: 10px 12px; border-radius: 8px; font-size: 0.95rem; font-weight: 600;
+    cursor: pointer; outline: none;
+  }
+  select:focus { border-color: var(--blue); }
+
+  .game-area {
+    display: flex; flex-wrap: wrap; justify-content: center;
+    align-items: center; gap: 40px; width: 100%; max-width: 1020px; margin-top: 10px;
+  }
+  .circle-container {
+    position: relative; width: 420px; height: 420px; flex-shrink: 0;
+  }
+  .letter-node {
+    position: absolute; width: 38px; height: 38px; border-radius: 50%;
+    background: var(--blue); color: white; font-weight: bold;
+    display: flex; align-items: center; justify-content: center;
+    transform: translate(-50%, -50%); transition: all 0.25s ease;
+    border: 2px solid rgba(255,255,255,0.2); font-size: 1rem;
+    user-select: none;
+  }
+  .letter-node.active {
+    transform: translate(-50%, -50%) scale(1.32);
+    box-shadow: 0 0 18px #fff; border-color: #fff; z-index: 10;
+  }
+  .letter-node.correct { background: var(--green); }
+  .letter-node.wrong { background: var(--red); }
+  .letter-node.pass { background: var(--yellow); color: #000; }
+
+  .center-info {
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    text-align: center;
+    width: 210px;
+  }
+  .big-timer {
+    font-size: 4.1rem; font-weight: 800; line-height: 1;
+    color: var(--yellow); font-variant-numeric: tabular-nums;
+    transition: color 0.3s ease;
+  }
+  .big-timer.low-time {
+    color: var(--red);
+  }
+  .timer-label {
+    font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.08em;
+    color: #94a3b8; margin-bottom: 4px; font-weight: 700;
+  }
+  .sub-info { font-size: 0.9rem; color: #cbd5e1; margin-top: 8px; font-weight: 600; }
+
+  .control-panel {
+    background: var(--panel); padding: 25px; border-radius: 16px;
+    width: 100%; max-width: 480px; box-shadow: 0 10px 25px rgba(0,0,0,0.3);
+  }
+  .question-box {
+    font-size: 1.25rem; min-height: 110px; margin-bottom: 12px;
+    line-height: 1.5; background: rgba(15,23,42,0.55); padding: 16px; border-radius: 10px;
+    display: flex; flex-direction: column; justify-content: center; gap: 8px;
+  }
+  .yds-box {
+    font-size: 1rem; line-height: 1.45; background: rgba(139, 92, 246, 0.14);
+    border-left: 4px solid var(--purple); padding: 12px 14px; border-radius: 8px;
+    margin-bottom: 16px; color: #e2e8f0; display: none;
+  }
+  input[type="text"] {
+    width: 100%; padding: 14px; font-size: 1.1rem; border-radius: 8px;
+    border: 2px solid #334155; background: #0f172a; color: white;
+    margin-bottom: 15px; outline: none;
+  }
+  input[type="text"]:focus { border-color: var(--blue); }
+  input[type="text"]:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  .btn-group { display: flex; gap: 10px; flex-wrap: wrap; }
+  button {
+    flex: 1; padding: 12px 16px; font-size: 0.95rem; font-weight: bold;
+    border: none; border-radius: 8px; cursor: pointer; transition: opacity 0.2s, transform 0.1s;
+  }
+  button:hover:not(:disabled) { opacity: 0.9; }
+  button:active:not(:disabled) { transform: scale(0.98); }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+  .btn-submit { background: var(--green); color: white; }
+  .btn-pass { background: var(--yellow); color: #000; }
+  .btn-blue { background: var(--blue); color: white; }
+  .btn-purple { background: var(--purple); color: white; }
+  .btn-continue {
+    background: var(--blue); color: white; margin-top: 12px; width: 100%;
+    display: none; box-shadow: 0 4px 14px rgba(59, 130, 246, 0.35);
+  }
+  .btn-secondary { background: #475569; color: white; margin-top: 12px; width: 100%; }
+  .btn-danger { background: var(--red); color: white; }
+
+  /* Düzenleme Modalı */
+  .modal {
+    display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.82);
+    align-items: center; justify-content: center; padding: 20px; z-index: 100;
+  }
+  .modal-content {
+    background: var(--panel); padding: 25px; border-radius: 12px;
+    width: 100%; max-width: 780px; max-height: 92vh; overflow-y: auto;
+    display: flex; flex-direction: column; gap: 12px;
+  }
+  .excel-box {
+    background: #0f172a; border: 1px dashed #475569; border-radius: 10px;
+    padding: 14px; display: flex; flex-direction: column; gap: 10px;
+  }
+  .excel-actions {
+    display: flex; gap: 10px; flex-wrap: wrap; align-items: center;
+  }
+  input[type="file"] {
+    background: #1e293b; color: #e2e8f0; padding: 8px; border-radius: 6px;
+    border: 1px solid #334155; flex: 1; min-width: 220px; cursor: pointer;
+  }
+  textarea {
+    width: 100%; height: 250px; background: #0f172a; color: #38bdf8;
+    border: 1px solid #334155; border-radius: 8px; padding: 12px;
+    font-family: monospace; font-size: 0.9rem; resize: vertical;
+  }
+  .feedback {
+    min-height: 26px; margin-bottom: 10px; font-weight: bold; font-size: 1.25rem;
+  }
+
+  @media (max-width: 480px) {
+    .circle-container { width: 320px; height: 320px; }
+    .letter-node { width: 30px; height: 30px; font-size: 0.85rem; }
+    .big-timer { font-size: 3.1rem; }
+  }
+</style>
+</head>
+<body>
+
+  <div class="top-bar">
+    <div class="stats">
+      <div class="stat-box">Süre: <span id="timer" class="yellow-text">240</span>s</div>
+      <div class="stat-box">Doğru: <span id="score-correct" class="green-text">0</span></div>
+      <div class="stat-box">Yanlış: <span id="score-wrong" class="red-text">0</span></div>
+      <div class="stat-box">Kalan: <span id="score-remaining">27</span></div>
+    </div>
+
+    <div class="toolbar-right">
+      <select id="sheet-selector" style="display:none;" onchange="switchLoadedSheet(this.value)" title="Çalışma Sayfası (Set) Seçin"></select>
+      <select id="question-mode" onchange="onModeChange()" title="Soru Görünüm Modu">
+        <option value="both">Mod: Tanım + YDS Sorusu</option>
+        <option value="yds">Mod: Sadece YDS Sorusu</option>
+        <option value="classic">Mod: Sadece Tanım</option>
+      </select>
+      <button style="flex:0 0 auto;" class="btn-blue" onclick="openEditor()">Excel / Soru Yönetimi</button>
+    </div>
+  </div>
+
+  <div class="game-area">
+    <div class="circle-container" id="circle">
+      <div class="center-info">
+        <div class="timer-label">Kalan Süre</div>
+        <div class="big-timer" id="center-timer">240s</div>
+        <div class="sub-info" id="center-status">Hazır</div>
+      </div>
+    </div>
+
+    <div class="control-panel">
+      <div class="feedback" id="feedback"></div>
+      <div class="question-box" id="question-text">Oyuna başlamak için "Oyunu Başlat" butonuna basın.</div>
+      <div class="yds-box" id="yds-question-box"></div>
+      <input type="text" id="answer-input" placeholder="İngilizce cevabı yazın (Enter = Gönder)..." disabled autocomplete="off">
+      <div class="btn-group">
+        <button class="btn-submit" id="btn-submit" onclick="checkAnswer()" disabled>Cevapla</button>
+        <button class="btn-pass" id="btn-pass" onclick="passQuestion()" disabled>Pas Geç</button>
+      </div>
+      <button class="btn-continue" id="btn-continue" onclick="continueGame()">Kalan Harflerden Devam Et (+240s)</button>
+      <button class="btn-secondary" id="btn-start" onclick="startGame()">Oyunu Başlat / Sıfırla</button>
+    </div>
+  </div>
+
+  <!-- Soru & Excel Özelleştirme Penceresi -->
+  <div class="modal" id="editor-modal">
+    <div class="modal-content">
+      <h2 style="margin:0;">Excel'den Soru Seti Yükle veya Düzenle</h2>
+
+      <div class="excel-box">
+        <div style="font-size:0.9rem; color:#cbd5e1;">
+          <strong>Excel Formatı:</strong> Dosyanızda <code>Harf</code>, <code>Soru</code>, <code>Cevap</code> ve isteğe bağlı olarak 4. sütunda <code>YDS Sorusu</code> yer alabilir. Çok sayfalı Excel yüklerseniz üst menüden istediğiniz <strong>Set_1 .. Set_64</strong> sayfasını seçebilirsiniz.
+        </div>
+        <div class="excel-actions">
+          <input type="file" id="excel-file-input" accept=".xlsx,.xls,.csv" onchange="handleExcelUpload(event)">
+          <button type="button" class="btn-blue" style="flex:0 0 auto;" onclick="downloadExcelTemplate()">Örnek Şablon İndir (.xlsx)</button>
+          <button type="button" class="btn-pass" style="flex:0 0 auto;" onclick="exportCurrentToExcel()">Mevcut Seti Excel İndir</button>
+        </div>
+        <div id="excel-status" style="font-size:0.88rem; color:#38bdf8;"></div>
+      </div>
+
+      <label for="json-editor" style="font-size:0.9rem; color:#94a3b8;">Seçili Setin JSON Verisi (letter, question, answer, ydsQuestion):</label>
+      <textarea id="json-editor"></textarea>
+
+      <div class="btn-group">
+        <button class="btn-submit" onclick="saveQuestions()">Kaydet ve Uygula</button>
+        <button class="btn-danger" onclick="resetDefaultQuestions()">Varsayılana Dön</button>
+        <button class="btn-secondary" style="margin-top:0;" onclick="closeEditor()">İptal</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+const DEFAULT_TIME = 240;
+
+const DEFAULT_QUESTIONS = [
+  {
+    letter: "A",
+    question: 'Türkçe karşılığı "onaylamak, kabul etmek", eş anlamlıları "endorse, accept" olan kelime.',
+    answer: "approve",
+    ydsQuestion: 'YDS Cümle Tamamlama: "The board will _____ the new policy next week." (İpucu: onaylamak / endorse)'
+  },
+  {
+    letter: "B",
+    question: 'Türkçe karşılığı "fayda, yarar", eş anlamlıları "advantage, profit" olan kelime.',
+    answer: "benefit",
+    ydsQuestion: 'YDS Cümle Tamamlama: "Regular exercise has many health _____." (İpucu: fayda / advantage)'
+  },
+  {
+    letter: "C",
+    question: 'Türkçe karşılığı "sonuç, netice", eş anlamlıları "result, outcome" olan kelime.',
+    answer: "consequence",
+    ydsQuestion: 'YDS Cümle Tamamlama: "Every action has a _____ that must be considered." (İpucu: sonuç / result)'
+  }
+];
+
+let workbookSheets = loadStoredSheets();
+let activeSheetName = localStorage.getItem("passaparola_active_sheet") || "";
+let questions = loadStoredQuestions();
+let state = [];
+let currentIndex = 0;
+let timeLeft = DEFAULT_TIME;
+let timerInterval = null;
+let isPlaying = false;
+
+function loadStoredSheets() {
+  try {
+    const saved = localStorage.getItem("passaparola_sheets");
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      if (parsed && typeof parsed === "object") return parsed;
+    }
+  } catch (e) {}
+  return {};
+}
+
+function loadStoredQuestions() {
+  try {
+    const saved = localStorage.getItem("passaparola_data");
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    }
+  } catch (e) {}
+  return [...DEFAULT_QUESTIONS];
+}
+
+function normalizeAnswer(str) {
+  return String(str).trim().toLocaleLowerCase("en-US");
+}
+
+function updateTimerDisplay() {
+  const safeTime = Math.max(0, timeLeft);
+  document.getElementById("timer").textContent = safeTime;
+  const centerTimerEl = document.getElementById("center-timer");
+  centerTimerEl.textContent = `${safeTime}s`;
+
+  if (safeTime <= 20 && isPlaying) {
+    centerTimerEl.classList.add("low-time");
+  } else {
+    centerTimerEl.classList.remove("low-time");
+  }
+}
+
+function toggleContinueButton(show, remainingCount = 0) {
+  const btn = document.getElementById("btn-continue");
+  if (show && remainingCount > 0) {
+    btn.style.display = "block";
+    btn.textContent = `Kalan ${remainingCount} Harften Devam Et (+${DEFAULT_TIME}s)`;
+  } else {
+    btn.style.display = "none";
+  }
+}
+
+function refreshSheetSelector() {
+  const selector = document.getElementById("sheet-selector");
+  const sheetNames = Object.keys(workbookSheets);
+  if (sheetNames.length > 1) {
+    selector.style.display = "inline-block";
+    selector.innerHTML = "";
+    sheetNames.forEach(name => {
+      const opt = document.createElement("option");
+      opt.value = name;
+      opt.textContent = `${name} (${workbookSheets[name].length} soru)`;
+      if (name === activeSheetName) opt.selected = true;
+      selector.appendChild(opt);
+    });
+  } else {
+    selector.style.display = "none";
+  }
+}
+
+function switchLoadedSheet(sheetName) {
+  if (!workbookSheets[sheetName]) return;
+  activeSheetName = sheetName;
+  questions = workbookSheets[sheetName];
+  localStorage.setItem("passaparola_active_sheet", activeSheetName);
+  localStorage.setItem("passaparola_data", JSON.stringify(questions));
+
+  clearInterval(timerInterval);
+  isPlaying = false;
+  timeLeft = DEFAULT_TIME;
+  updateTimerDisplay();
+  setControlsEnabled(false);
+  toggleContinueButton(false);
+
+  document.getElementById("score-correct").textContent = "0";
+  document.getElementById("score-wrong").textContent = "0";
+  document.getElementById("yds-question-box").style.display = "none";
+  document.getElementById("question-text").textContent = `"${sheetName}" seçildi (${questions.length} soru). Başlamak için "Oyunu Başlat" butonuna basın.`;
+  showFeedback(`${sheetName} yüklendi.`, "green-text");
+  initIdleBoard();
+}
+
+function initIdleBoard() {
+  state = questions.map(q => ({ ...q, status: "pending" }));
+  currentIndex = 0;
+  timeLeft = DEFAULT_TIME;
+  updateTimerDisplay();
+  toggleContinueButton(false);
+  document.getElementById("score-remaining").textContent = state.length;
+  document.getElementById("center-status").textContent = "Hazır";
+  refreshSheetSelector();
+  renderCircle();
+}
+
+function renderCircle() {
+  const circle = document.getElementById("circle");
+  circle.querySelectorAll(".letter-node").forEach(n => n.remove());
+
+  const total = state.length;
+  if (total === 0) return;
+
+  const size = circle.offsetWidth || 420;
+  const center = size / 2;
+  const radius = center - 30;
+
+  state.forEach((item, idx) => {
+    const angle = (idx / total) * (2 * Math.PI) - Math.PI / 2;
+    const x = center + radius * Math.cos(angle);
+    const y = center + radius * Math.sin(angle);
+
+    const node = document.createElement("div");
+    node.className = "letter-node";
+    if (item.status !== "pending") node.classList.add(item.status);
+    if (isPlaying && idx === currentIndex) node.classList.add("active");
+    node.style.left = `${x}px`;
+    node.style.top = `${y}px`;
+    node.textContent = item.letter;
+    circle.appendChild(node);
+  });
+}
+
+function updateStats() {
+  const correctCount = state.filter(s => s.status === "correct").length;
+  const wrongCount = state.filter(s => s.status === "wrong").length;
+  const remainingCount = state.filter(s => s.status === "pending" || s.status === "pass").length;
+
+  document.getElementById("score-correct").textContent = correctCount;
+  document.getElementById("score-wrong").textContent = wrongCount;
+  document.getElementById("score-remaining").textContent = remainingCount;
+}
+
+function setControlsEnabled(enabled) {
+  document.getElementById("answer-input").disabled = !enabled;
+  document.getElementById("btn-submit").disabled = !enabled;
+  document.getElementById("btn-pass").disabled = !enabled;
+}
+
+function showFeedback(message, colorClass = "") {
+  const fb = document.getElementById("feedback");
+  fb.className = "feedback " + colorClass;
+  fb.textContent = message;
+}
+
+function startTimerLoop() {
+  clearInterval(timerInterval);
+  timerInterval = setInterval(() => {
+    timeLeft--;
+    updateTimerDisplay();
+    if (timeLeft <= 0) {
+      endGame("Süre doldu!", true);
+    }
+  }, 1000);
+}
+
+function startGame() {
+  if (!questions || questions.length === 0) {
+    alert("Oyun için en az 1 soru tanımlı olmalıdır.");
+    return;
+  }
+
+  clearInterval(timerInterval);
+  state = questions.map(q => ({ ...q, status: "pending" }));
+  currentIndex = 0;
+  timeLeft = DEFAULT_TIME;
+  isPlaying = true;
+
+  updateTimerDisplay();
+  toggleContinueButton(false);
+  showFeedback("");
+  setControlsEnabled(true);
+  updateStats();
+  displayCurrentQuestion();
+
+  const input = document.getElementById("answer-input");
+  input.value = "";
+  input.focus();
+
+  startTimerLoop();
+}
+
+function continueGame() {
+  if (isPlaying || !state || state.length === 0) return;
+
+  // Kalan harf var mı kontrol et (currentIndex'ten başlayarak tara)
+  const total = state.length;
+  let foundIndex = -1;
+  for (let offset = 0; offset < total; offset++) {
+    const idx = (currentIndex + offset) % total;
+    if (state[idx].status === "pending" || state[idx].status === "pass") {
+      foundIndex = idx;
+      break;
+    }
+  }
+
+  if (foundIndex === -1) {
+    toggleContinueButton(false);
+    return;
+  }
+
+  currentIndex = foundIndex;
+  timeLeft = DEFAULT_TIME;
+  isPlaying = true;
+
+  updateTimerDisplay();
+  toggleContinueButton(false);
+  setControlsEnabled(true);
+  showFeedback(`"${state[currentIndex].letter}" harfinden devam ediliyor.`, "green-text");
+  displayCurrentQuestion();
+
+  const input = document.getElementById("answer-input");
+  input.value = "";
+  input.focus();
+
+  startTimerLoop();
+}
+
+function onModeChange() {
+  if (isPlaying) {
+    displayCurrentQuestion();
+  }
+}
+
+function displayCurrentQuestion() {
+  const current = state[currentIndex];
+  if (!current) return;
+
+  const mode = document.getElementById("question-mode").value;
+  const qBox = document.getElementById("question-text");
+  const ydsBox = document.getElementById("yds-question-box");
+
+  if (mode === "yds") {
+    qBox.textContent = current.ydsQuestion || current.question;
+    ydsBox.style.display = "none";
+  } else if (mode === "classic") {
+    qBox.textContent = current.question;
+    ydsBox.style.display = "none";
+  } else {
+    qBox.textContent = current.question;
+    if (current.ydsQuestion) {
+      ydsBox.textContent = current.ydsQuestion;
+      ydsBox.style.display = "block";
+    } else {
+      ydsBox.style.display = "none";
+    }
+  }
+
+  const turnLabel = current.status === "pass" ? "2. Tur (Pas)" : `${currentIndex + 1} / ${state.length}`;
+  document.getElementById("center-status").textContent = `Harf: ${current.letter} • ${turnLabel}`;
+  renderCircle();
+}
+
+function moveToNextQuestion() {
+  const total = state.length;
+  for (let offset = 1; offset <= total; offset++) {
+    const nextIdx = (currentIndex + offset) % total;
+    if (state[nextIdx].status === "pending" || state[nextIdx].status === "pass") {
+      currentIndex = nextIdx;
+      displayCurrentQuestion();
+      return;
+    }
+  }
+  endGame("Tüm harfler tamamlandı!", false);
+}
+
+function checkAnswer() {
+  if (!isPlaying) return;
+
+  const input = document.getElementById("answer-input");
+  const userAns = normalizeAnswer(input.value);
+
+  if (!userAns) {
+    passQuestion();
+    return;
+  }
+
+  const current = state[currentIndex];
+  const correctAns = normalizeAnswer(current.answer);
+
+  if (userAns === correctAns) {
+    current.status = "correct";
+    showFeedback(`Doğru! (${current.answer})`, "green-text");
+  } else {
+    current.status = "wrong";
+    showFeedback(`Yanlış! Doğru cevap: ${current.answer}`, "yellow-text");
+  }
+
+  input.value = "";
+  updateStats();
+  renderCircle();
+  moveToNextQuestion();
+  if (isPlaying) input.focus();
+}
+
+function passQuestion() {
+  if (!isPlaying) return;
+
+  const current = state[currentIndex];
+  current.status = "pass";
+  showFeedback(`"${current.letter}" harfi pas geçildi.`, "yellow-text");
+
+  const input = document.getElementById("answer-input");
+  input.value = "";
+  updateStats();
+  renderCircle();
+  moveToNextQuestion();
+  if (isPlaying) input.focus();
+}
+
+function endGame(reason, expiredByTime = false) {
+  isPlaying = false;
+  clearInterval(timerInterval);
+  setControlsEnabled(false);
+  updateTimerDisplay();
+  renderCircle();
+
+  const correctCount = state.filter(s => s.status === "correct").length;
+  const wrongCount = state.filter(s => s.status === "wrong").length;
+  const passCount = state.filter(s => s.status === "pass" || s.status === "pending").length;
+
+  document.getElementById("yds-question-box").style.display = "none";
+
+  if (expiredByTime && passCount > 0) {
+    const nextLetter = state[currentIndex] ? state[currentIndex].letter : "";
+    document.getElementById("center-status").textContent = "Süre Doldu";
+    document.getElementById("question-text").innerHTML =
+      `<strong>${reason}</strong><br>` +
+      `✅ Doğru: ${correctCount} &nbsp;|&nbsp; ❌ Yanlış: ${wrongCount} &nbsp;|&nbsp; 🟡 Kalan: ${passCount}<br>` +
+      `<span style="font-size:0.95rem; color:#93c5fd;">Kaldığınız harften (${nextLetter}) devam etmek için aşağıdaki butona basabilirsiniz.</span>`;
+    toggleContinueButton(true, passCount);
+  } else {
+    document.getElementById("center-status").textContent = "Oyun Bitti";
+    document.getElementById("question-text").innerHTML =
+      `<strong>${reason}</strong><br>` +
+      `✅ Doğru: ${correctCount} &nbsp;|&nbsp; ❌ Yanlış: ${wrongCount} &nbsp;|&nbsp; 🟡 Boş/Pas: ${passCount}<br>` +
+      `⏱️ Kalan Süre: ${Math.max(0, timeLeft)} saniye`;
+    toggleContinueButton(false);
+  }
+}
+
+document.getElementById("answer-input").addEventListener("keydown", function(e) {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    checkAnswer();
+  }
+});
+
+window.addEventListener("resize", renderCircle);
+
+// ==========================================
+// ÇOK SAYFALI EXCEL -> JSON DÖNÜŞTÜRME
+// ==========================================
+
+function parseWorksheetToQuestions(worksheet) {
+  const rows = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: "" });
+  const converted = [];
+
+  rows.forEach((row, index) => {
+    if (!row || row.length < 3) return;
+    const col0 = String(row[0]).trim();
+    const col1 = String(row[1]).trim();
+    const col2 = String(row[2]).trim();
+    const col3 = row[3] !== undefined ? String(row[3]).trim() : "";
+
+    if (!col0 && !col1 && !col2) return;
+
+    if (index === 0) {
+      const h0 = col0.toLocaleLowerCase("tr-TR");
+      const h1 = col1.toLocaleLowerCase("tr-TR");
+      if (["harf", "letter"].includes(h0) || ["soru", "question"].includes(h1)) {
+        return;
+      }
+    }
+
+    if (col0 && col1 && col2) {
+      const item = {
+        letter: col0.toLocaleUpperCase("en-US"),
+        question: col1,
+        answer: col2
+      };
+      if (col3) item.ydsQuestion = col3;
+      converted.push(item);
+    }
+  });
+
+  return converted;
+}
+
+function handleExcelUpload(event) {
+  const file = event.target.files[0];
+  const statusEl = document.getElementById("excel-status");
+  if (!file) return;
+
+  if (typeof XLSX === "undefined") {
+    statusEl.style.color = "#ef4444";
+    statusEl.textContent = "Excel kütüphanesi yüklenemedi. İnternet bağlantınızı kontrol edin.";
+    return;
+  }
+
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    try {
+      const data = new Uint8Array(e.target.result);
+      const workbook = XLSX.read(data, { type: "array" });
+
+      const validSheets = {};
+      workbook.SheetNames.forEach(name => {
+        if (name.toLowerCase().includes("ozet") || name.toLowerCase().includes("özet")) return;
+        const parsed = parseWorksheetToQuestions(workbook.Sheets[name]);
+        if (parsed.length > 0) {
+          validSheets[name] = parsed;
+        }
+      });
+
+      const sheetKeys = Object.keys(validSheets);
+      if (sheetKeys.length === 0) {
+        statusEl.style.color = "#ef4444";
+        statusEl.textContent = "Excel dosyasında geçerli (Harf | Soru | Cevap | YDS Sorusu) satırı bulunamadı.";
+        return;
+      }
+
+      workbookSheets = validSheets;
+      activeSheetName = sheetKeys[0];
+      localStorage.setItem("passaparola_sheets", JSON.stringify(workbookSheets));
+      localStorage.setItem("passaparola_active_sheet", activeSheetName);
+
+      document.getElementById("json-editor").value = JSON.stringify(validSheets[activeSheetName], null, 2);
+      statusEl.style.color = "#22c55e";
+      statusEl.textContent = `✓ "${file.name}" dosyasından ${sheetKeys.length} çalışma sayfası (${activeSheetName}: ${validSheets[activeSheetName].length} soru) JSON formatına aktarıldı. Uygulamak için "Kaydet ve Uygula" butonuna basın.`;
+    } catch (err) {
+      statusEl.style.color = "#ef4444";
+      statusEl.textContent = "Excel dosyası okunurken hata oluştu: " + err.message;
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function downloadExcelTemplate() {
+  if (typeof XLSX === "undefined") {
+    alert("Excel kütüphanesi yüklenemedi. İnternet bağlantınızı kontrol edin.");
+    return;
+  }
+  const aoa = [
+    ["Harf", "Soru", "Cevap", "YDS Sorusu"],
+    [
+      "A",
+      'Türkçe karşılığı "onaylamak, kabul etmek", eş anlamlıları "endorse, accept" olan kelime.',
+      "approve",
+      'YDS Cümle Tamamlama: "The board will _____ the new policy next week." (İpucu: onaylamak / endorse)'
+    ],
+    [
+      "B",
+      'Türkçe karşılığı "fayda, yarar", eş anlamlıları "advantage, profit" olan kelime.',
+      "benefit",
+      'YDS Cümle Tamamlama: "Regular exercise has many health _____." (İpucu: fayda / advantage)'
+    ]
+  ];
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  ws["!cols"] = [{ wch: 8 }, { wch: 55 }, { wch: 18 }, { wch: 65 }];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Set_1");
+  XLSX.writeFile(wb, "passaparola_yds_sablon.xlsx");
+}
+
+function exportCurrentToExcel() {
+  if (typeof XLSX === "undefined") {
+    alert("Excel kütüphanesi yüklenemedi. İnternet bağlantınızı kontrol edin.");
+    return;
+  }
+  const aoa = [["Harf", "Soru", "Cevap", "YDS Sorusu"]];
+  questions.forEach(q => aoa.push([q.letter, q.question, q.answer, q.ydsQuestion || ""]));
+
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  ws["!cols"] = [{ wch: 8 }, { wch: 55 }, { wch: 18 }, { wch: 65 }];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, activeSheetName || "Sorular");
+  XLSX.writeFile(wb, `${activeSheetName || "passaparola_yds"}.xlsx`);
+}
+
+function openEditor() {
+  document.getElementById("json-editor").value = JSON.stringify(questions, null, 2);
+  document.getElementById("excel-status").textContent = "";
+  document.getElementById("excel-file-input").value = "";
+  document.getElementById("editor-modal").style.display = "flex";
+}
+
+function closeEditor() {
+  document.getElementById("editor-modal").style.display = "none";
+}
+
+function saveQuestions() {
+  try {
+    const raw = document.getElementById("json-editor").value;
+    const parsed = JSON.parse(raw);
+
+    if (!Array.isArray(parsed) || parsed.length === 0) {
+      alert("Lütfen en az bir soru içeren geçerli bir JSON dizisi girin.");
+      return;
+    }
+
+    for (const item of parsed) {
+      if (!item.letter || !item.question || !item.answer) {
+        alert("Her öğede 'letter', 'question' ve 'answer' alanları bulunmalıdır.");
+        return;
+      }
+    }
+
+    questions = parsed;
+    if (activeSheetName && workbookSheets[activeSheetName]) {
+      workbookSheets[activeSheetName] = parsed;
+      localStorage.setItem("passaparola_sheets", JSON.stringify(workbookSheets));
+    }
+    localStorage.setItem("passaparola_data", JSON.stringify(questions));
+    closeEditor();
+
+    clearInterval(timerInterval);
+    isPlaying = false;
+    setControlsEnabled(false);
+    toggleContinueButton(false);
+    document.getElementById("score-correct").textContent = "0";
+    document.getElementById("score-wrong").textContent = "0";
+    document.getElementById("yds-question-box").style.display = "none";
+    document.getElementById("question-text").textContent = 'Yeni sorular kaydedildi! Başlamak için "Oyunu Başlat" butonuna basın.';
+    showFeedback("Sorular başarıyla güncellendi.", "green-text");
+    initIdleBoard();
+  } catch (err) {
+    alert("JSON formatında sözdizimi hatası var:\n" + err.message);
+  }
+}
+
+function resetDefaultQuestions() {
+  if (!confirm("Tüm sorular ve yüklü Excel setleri varsayılan listeye döndürülsün mü?")) return;
+  localStorage.removeItem("passaparola_data");
+  localStorage.removeItem("passaparola_sheets");
+  localStorage.removeItem("passaparola_active_sheet");
+  workbookSheets = {};
+  activeSheetName = "";
+  questions = [...DEFAULT_QUESTIONS];
+  document.getElementById("json-editor").value = JSON.stringify(questions, null, 2);
+  document.getElementById("excel-status").style.color = "#eab308";
+  document.getElementById("excel-status").textContent = "Varsayılan sorular yüklendi. Uygulamak için Kaydet ve Uygula'ya basın.";
+}
+
+initIdleBoard();
+</script>
+</body>
+</html>
